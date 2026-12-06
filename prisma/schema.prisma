@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  ARTIST
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+model User {
+  id              String      @id @default(cuid())
+  name            String
+  email           String      @unique
+  passwordHash    String
+  phone           String?
+  role            Role        @default(ARTIST)
+  emailVerifiedAt DateTime?   @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
+  bookings        Booking[]
+  authTokens      AuthToken[]
+
+  @@index([role])
+}
+
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String        @unique
+  type      AuthTokenType
+  expiresAt DateTime      @db.Timestamptz(3)
+  usedAt    DateTime?     @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+}
+
+model SessionType {
+  id              String    @id @default(cuid())
+  name            String
+  slug            String    @unique
+  description     String
+  durationMinutes Int
+  priceGHS        Int
+  depositGHS      Int
+  bufferMinutes   Int       @default(0)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  bookings        Booking[]
+
+  @@index([isActive])
+}
+
+model AvailabilityRule {
+  id        String   @id @default(cuid())
+  dayOfWeek Int      @unique // 0 = Sunday, 6 = Saturday
+  startTime String   // "HH:mm" in studio timezone
+  endTime   String   // "HH:mm" in studio timezone
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model AvailabilityException {
+  id        String   @id @default(cuid())
+  date      DateTime @unique @db.Date
+  isBlocked Boolean  @default(true)
+  startTime String?  // Optional override "HH:mm" when isBlocked = false
+  endTime   String?  // Optional override "HH:mm" when isBlocked = false
+  note      String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Booking {
+  id                       String        @id @default(cuid())
+  userId                   String?
+  user                     User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sessionTypeId            String
+  sessionType              SessionType   @relation(fields: [sessionTypeId], references: [id], onDelete: Restrict)
+  artistName               String
+  artistEmail              String
+  artistPhone              String
+  projectNotes             String?
+  startAt                  DateTime      @db.Timestamptz(3)
+  endAt                    DateTime      @db.Timestamptz(3)
+  blockedEndAt             DateTime      @db.Timestamptz(3)
+  status                   BookingStatus @default(PENDING_PAYMENT)
+  paymentReference         String        @unique
+  paystackAccessCode       String?
+  paystackAuthorizationUrl String?
+  depositPaid              Int           @default(0)
+  refundAmountGHS          Int           @default(0)
+  googleCalendarEventId    String?
+  reminderSentAt           DateTime?     @db.Timestamptz(3)
+  confirmedAt              DateTime?     @db.Timestamptz(3)
+  cancelledAt              DateTime?     @db.Timestamptz(3)
+  expiresAt                DateTime?     @db.Timestamptz(3)
+  createdAt                DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([artistEmail])
+  @@index([status, startAt])
+  @@index([status, expiresAt])
+  @@index([startAt, blockedEndAt])
+}
